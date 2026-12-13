@@ -25,8 +25,12 @@ int main()
 
 	InitShader();
 	InitVBO();
+	InitPentagon();
 
 	Figures currentFig = Figures::Quadrilateral;
+
+	// false - константный цвет в шейдере, true - цвет через uniform
+	bool useUniformColor = false;
 
 	while (window.isOpen()) {
 		while (const std::optional event = window.pollEvent()) {
@@ -49,10 +53,24 @@ int main()
 					currentFig = Figures::Fan;
 
 				else if (keyPressed->code == sf::Keyboard::Key::Num3)
-				{
-					InitPentagon();
 					currentFig = Figures::Pentagon;
-				}
+
+				// Переключение между константным цветом и uniform
+				else if (keyPressed->code == sf::Keyboard::Key::Space)
+					useUniformColor = !useUniformColor;
+
+				// Изменение цвета работает в режиме uniform
+				else if (keyPressed->code == sf::Keyboard::Key::R)
+					SetFigureColor(1.0f, 0.0f, 0.0f, 1.0f);
+
+				else if (keyPressed->code == sf::Keyboard::Key::G)
+					SetFigureColor(0.0f, 1.0f, 0.0f, 1.0f);
+
+				else if (keyPressed->code == sf::Keyboard::Key::B)
+					SetFigureColor(0.0f, 0.0f, 1.0f, 1.0f);
+
+				else if (keyPressed->code == sf::Keyboard::Key::Y)
+					SetFigureColor(1.0f, 1.0f, 0.0f, 1.0f);
 			}
 		}
 
@@ -61,7 +79,7 @@ int main()
 		}
 
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-		Draw(currentFig);
+		Draw(currentFig, useUniformColor);
 		window.display();
 	}
 

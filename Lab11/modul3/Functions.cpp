@@ -1,6 +1,6 @@
 #include "Header.h"
 
-// Исходный код вершинного шейдера
+// РСЃС…РѕРґРЅС‹Р№ РєРѕРґ РІРµСЂС€РёРЅРЅРѕРіРѕ С€РµР№РґРµСЂР°
 const char* VertexShaderSource = R"(
  #version 330 core
  in vec2 coord;
@@ -9,12 +9,23 @@ const char* VertexShaderSource = R"(
  }
 )";
 
-// Исходный код фрагментного шейдера
+// РСЃС…РѕРґРЅС‹Р№ РєРѕРґ С„СЂР°РіРјРµРЅС‚РЅРѕРіРѕ С€РµР№РґРµСЂР°.
+// РљРѕРЅСЃС‚Р°РЅС‚РЅС‹Р№ С†РІРµС‚ РёСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ РїСЂРё Р·Р°РїСѓСЃРєРµ РїСЂРѕРіСЂР°РјРјС‹.
 const char* FragShaderSource = R"(
  #version 330 core
  out vec4 color;
  void main() {
  color = vec4(0, 1, 0, 1);
+ }
+)";
+
+// Р¤СЂР°РіРјРµРЅС‚РЅС‹Р№ С€РµР№РґРµСЂ РґР»СЏ Р·Р°РєСЂР°С€РёРІР°РЅРёСЏ С‡РµСЂРµР· uniform.
+const char* FragShaderUniformSource = R"(
+ #version 330 core
+ uniform vec4 figureColor;
+ out vec4 color;
+ void main() {
+ color = figureColor;
  }
 )";
 
@@ -24,17 +35,21 @@ struct Vertex {
 };
 
 GLuint Program;
-GLuint VBO; //объект буфера (массив данных в видеопамяти)
-GLint Attrib_vertex; //атрибут для передачи вершин в шейдер
+GLuint UniformProgram;
+GLuint VBO; //РѕР±СЉРµРєС‚ Р±СѓС„РµСЂР° (РјР°СЃСЃРёРІ РґР°РЅРЅС‹С… РІ РІРёРґРµРѕРїР°РјСЏС‚Рё)
+GLint Attrib_vertex; //Р°С‚СЂРёР±СѓС‚ РґР»СЏ РїРµСЂРµРґР°С‡Рё РІРµСЂС€РёРЅ РІ С€РµР№РґРµСЂ
+GLint Uniform_color;
 
-// Вершины четырёхугольника
+GLfloat FigureColor[4] = { 0.0f, 1.0f, 0.0f, 1.0f };
+
+// Р’РµСЂС€РёРЅС‹ С‡РµС‚С‹СЂС‘С…СѓРіРѕР»СЊРЅРёРєР°
 Vertex Quadrilateral[4] = {
  { -0.5f, -0.5f },
  { -0.3f, 0.5f },
  { 0.5f, 0.5f },
  { 0.3f, -0.5f }
 };
-// Вершины Веера
+// Р’РµСЂС€РёРЅС‹ Р’РµРµСЂР°
 Vertex Fan[8] = {
  { 0.0f, -0.6f },
  { -0.6f, 0.1f },
@@ -45,10 +60,10 @@ Vertex Fan[8] = {
  //{ 0.65f, 0.35f },
  { 0.6f, 0.1f }
 };
-//Вершины правильного пятиугольника
-Vertex Pentagon[5]; 
+//Р’РµСЂС€РёРЅС‹ РїСЂР°РІРёР»СЊРЅРѕРіРѕ РїСЏС‚РёСѓРіРѕР»СЊРЅРёРєР°
+Vertex Pentagon[5];
 
-//Координаты вычисляються математически
+//РљРѕРѕСЂРґРёРЅР°С‚С‹ РІС‹С‡РёСЃР»СЏСЋС‚СЊСЃСЏ РјР°С‚РµРјР°С‚РёС‡РµСЃРєРё
 void InitPentagon()
 {
 	for (int i = 0; i < 5; i++)
@@ -73,7 +88,24 @@ void ShaderLog(unsigned int shader)
 		std::cout << "InfoLog: " << infoLog.data() << std::endl;
 	}
 }
-//Вывод ошибок
+
+// РџСЂРѕРІРµСЂРєР° РѕС€РёР±РѕРє РєРѕРјРїРёР»СЏС†РёРё С€РµР№РґРµСЂР°
+bool CompileShader(GLuint shader)
+{
+	glCompileShader(shader);
+
+	GLint status = GL_FALSE;
+	glGetShaderiv(shader, GL_COMPILE_STATUS, &status);
+
+	ShaderLog(shader);
+
+	if (status != GL_TRUE)
+		std::cout << "Shader compilation failed\n";
+
+	return status == GL_TRUE;
+}
+
+// Р’С‹РІРѕРґ РѕС€РёР±РѕРє
 void checkOpenGLerror()
 {
 	GLenum error;
@@ -112,107 +144,163 @@ void checkOpenGLerror()
 	}
 }
 
-void InitShader() {
-	//1. Инициализировать шейдеры (вершинный и фрагментный)
-
-	// Создаем вершинный шейдер
+GLuint CreateProgram(const char* fragmentShaderSource)
+{
 	GLuint vShader = glCreateShader(GL_VERTEX_SHADER);
 	glShaderSource(vShader, 1, &VertexShaderSource, NULL);
-	glCompileShader(vShader);
-	std::cout << "vertex shader \n";
-	ShaderLog(vShader);
 
-	// Создаем фрагментный шейдер
-	GLuint fShader = glCreateShader(GL_FRAGMENT_SHADER);
-	glShaderSource(fShader, 1, &FragShaderSource, NULL);
-	glCompileShader(fShader);
-	std::cout << "fragment shader \n";
-	ShaderLog(fShader);
-
-
-	//2. Инициализировать шейдерную программу
-	Program = glCreateProgram();
-
-	glAttachShader(Program, vShader);
-	glAttachShader(Program, fShader);
-	glLinkProgram(Program);
-
-	// Проверяем статус сборки
-	int link_ok;
-	glGetProgramiv(Program, GL_LINK_STATUS, &link_ok);
-	if (!link_ok) {
-		std::cout << "error attach shaders \n";
-		return;
+	if (!CompileShader(vShader))
+	{
+		glDeleteShader(vShader);
+		return 0;
 	}
 
-	//3. Получить id аттрибутов из шейдерной программы
-	const char* attr_name = "coord"; 
+	GLuint fShader = glCreateShader(GL_FRAGMENT_SHADER);
+	glShaderSource(fShader, 1, &fragmentShaderSource, NULL);
+
+	if (!CompileShader(fShader))
+	{
+		glDeleteShader(vShader);
+		glDeleteShader(fShader);
+		return 0;
+	}
+
+	GLuint program = glCreateProgram();
+
+	glAttachShader(program, vShader);
+	glAttachShader(program, fShader);
+	glLinkProgram(program);
+
+	GLint link_ok = GL_FALSE;
+	glGetProgramiv(program, GL_LINK_STATUS, &link_ok);
+
+	if (!link_ok)
+	{
+		GLint logLength = 0;
+		glGetProgramiv(program, GL_INFO_LOG_LENGTH, &logLength);
+		if (logLength > 1)
+		{
+			std::vector<char> infoLog(logLength);
+			glGetProgramInfoLog(program, logLength, NULL, infoLog.data());
+			std::cout << "Program link error: " << infoLog.data() << std::endl;
+		}
+
+		glDeleteProgram(program);
+		program = 0;
+	}
+
+	glDeleteShader(vShader);
+	glDeleteShader(fShader);
+
+	return program;
+}
+
+void InitShader() {
+	//1. РРЅРёС†РёР°Р»РёР·РёСЂРѕРІР°С‚СЊ С€РµР№РґРµСЂС‹ (РІРµСЂС€РёРЅРЅС‹Р№ Рё С„СЂР°РіРјРµРЅС‚РЅС‹Р№)
+
+	// РџРµСЂРІС‹Р№ РІР°СЂРёР°РЅС‚: РєРѕРЅСЃС‚Р°РЅС‚РЅС‹Р№ С†РІРµС‚ РІРѕ С„СЂР°РіРјРµРЅС‚РЅРѕРј С€РµР№РґРµСЂРµ
+	Program = CreateProgram(FragShaderSource);
+
+	// Р’С‚РѕСЂРѕР№ РІР°СЂРёР°РЅС‚: С†РІРµС‚ РїРµСЂРµРґР°С‘С‚СЃСЏ С‡РµСЂРµР· uniform
+	UniformProgram = CreateProgram(FragShaderUniformSource);
+
+	if (Program == 0 || UniformProgram == 0)
+		return;
+
+	//3. РџРѕР»СѓС‡РёС‚СЊ id Р°С‚С‚СЂРёР±СѓС‚РѕРІ РёР· С€РµР№РґРµСЂРЅРѕР№ РїСЂРѕРіСЂР°РјРјС‹
+	const char* attr_name = "coord";
 
 	Attrib_vertex = glGetAttribLocation(Program, attr_name);
 	if (Attrib_vertex == -1) {
 		std::cout << "could not bind attrib " << attr_name << std::endl;
 		return;
 	}
+
+	Uniform_color = glGetUniformLocation(UniformProgram, "figureColor");
+	if (Uniform_color == -1) {
+		std::cout << "could not find uniform figureColor" << std::endl;
+		return;
+	}
+
 	checkOpenGLerror();
 }
 
-//4. Инициализировать VBO 
+//4. РРЅРёС†РёР°Р»РёР·РёСЂРѕРІР°С‚СЊ VBO
 void InitVBO() {
 
 	glGenBuffers(1, &VBO);
 	glBindBuffer(GL_ARRAY_BUFFER, VBO);
 
-	//Резервируем в буфере место под 10 вершин (с запасом)
+	//Р РµР·РµСЂРІРёСЂСѓРµРј РІ Р±СѓС„РµСЂРµ РјРµСЃС‚Рѕ РїРѕРґ 10 РІРµСЂС€РёРЅ (СЃ Р·Р°РїР°СЃРѕРј)
 	glBufferData(GL_ARRAY_BUFFER, sizeof(Vertex) * 10, nullptr, GL_DYNAMIC_DRAW);
 	glBindBuffer(GL_ARRAY_BUFFER, NULL);
 
 	checkOpenGLerror();
 }
 
-//Отрисовка конкретной фигуры
+// РР·РјРµРЅРµРЅРёРµ С†РІРµС‚Р°, РїРµСЂРµРґР°РІР°РµРјРѕРіРѕ С‡РµСЂРµР· uniform
+void SetFigureColor(float r, float g, float b, float a)
+{
+	FigureColor[0] = r;
+	FigureColor[1] = g;
+	FigureColor[2] = b;
+	FigureColor[3] = a;
+}
+
+//РћС‚СЂРёСЃРѕРІРєР° РєРѕРЅРєСЂРµС‚РЅРѕР№ С„РёРіСѓСЂС‹
 void DrawFigure(Figures fig)
 {
 	glBindBuffer(GL_ARRAY_BUFFER, VBO);
 	glVertexAttribPointer(Attrib_vertex, 2, GL_FLOAT, GL_FALSE, 0, 0);
 
-	// Перезаписываем данные в уже выделенной памяти и рисуем
-	switch (fig) 
+	// РџРµСЂРµР·Р°РїРёСЃС‹РІР°РµРј РґР°РЅРЅС‹Рµ РІ СѓР¶Рµ РІС‹РґРµР»РµРЅРЅРѕР№ РїР°РјСЏС‚Рё Рё СЂРёСЃСѓРµРј
+	switch (fig)
 	{
 	case Figures::Quadrilateral:
-		
+
 		glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(Quadrilateral), Quadrilateral);
-		glDrawArrays(GL_QUADS, 0, 4); 
+		glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
 		break;
 	case Figures::Fan:
 		glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(Fan), Fan);
-		glDrawArrays(GL_TRIANGLE_FAN, 0, 6); 
+		glDrawArrays(GL_TRIANGLE_FAN, 0, 6);
 		break;
 	case Figures::Pentagon:
 		glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(Pentagon), Pentagon);
-		glDrawArrays(GL_POLYGON, 0, 5);
+		glDrawArrays(GL_TRIANGLE_FAN, 0, 5);
 		break;
 	}
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
-//5. Отрисовать сцену
-void Draw(Figures fig) {
-	glUseProgram(Program); // Устанавливаем шейдерную программу текущей
-	glEnableVertexAttribArray(Attrib_vertex); // Включаем массив атрибутов
-	
+//5. РћС‚СЂРёСЃРѕРІР°С‚СЊ СЃС†РµРЅСѓ
+void Draw(Figures fig, bool useUniformColor) {
+	if (useUniformColor)
+	{
+		glUseProgram(UniformProgram);
+		glUniform4fv(Uniform_color, 1, FigureColor);
+	}
+	else
+	{
+		glUseProgram(Program);
+	}
+
+	glEnableVertexAttribArray(Attrib_vertex);
+
 	DrawFigure(fig);
 
-	glDisableVertexAttribArray(Attrib_vertex); // Отключаем массив атрибутов
-	glUseProgram(0); // Отключаем шейдерную программу
+	glDisableVertexAttribArray(Attrib_vertex);
+	glUseProgram(0);
 
 	checkOpenGLerror();
 }
 
-//6. Очистить ресурсы
+//6. РћС‡РёСЃС‚РёС‚СЊ СЂРµСЃСѓСЂСЃС‹
 void Release() {
-	// Удаляем шейдерную программу
+	// РЈРґР°Р»СЏРµРј С€РµР№РґРµСЂРЅС‹Рµ РїСЂРѕРіСЂР°РјРјС‹
 	glDeleteProgram(Program);
-	//Удаляем буфер
+	glDeleteProgram(UniformProgram);
+
+	//РЈРґР°Р»СЏРµРј Р±СѓС„РµСЂ
 	glDeleteBuffers(1, &VBO);
 }
-
