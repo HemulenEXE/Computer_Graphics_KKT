@@ -9,14 +9,18 @@ int main()
 
     sf::Window window(
         sf::VideoMode({ 600, 600 }),
-        "My OpenGL window",
+        "Lab 11 | 1-4: figure | Space: fill mode | R/G/B/Y: uniform color",
         sf::Style::Default,
         sf::State::Windowed,
         settings
     );
 
     window.setVerticalSyncEnabled(true);
-    window.setActive(true);
+    window.setKeyRepeatEnabled(false);
+    if (!window.setActive(true)) {
+        std::cout << "OpenGL context activation failed\n";
+        return -1;
+    }
 
     if (glewInit() != GLEW_OK) {
         std::cout << "GLEW initialization failed\n";
@@ -29,7 +33,7 @@ int main()
     InitGradientCircle();
 
     Figures currentFig = Figures::Quadrilateral;
-    bool useUniformColor = false;
+    FillMode fillMode = FillMode::Constant;
 
     while (window.isOpen()) {
         while (const std::optional event = window.pollEvent()) {
@@ -49,9 +53,13 @@ int main()
                 else if (keyPressed->code == sf::Keyboard::Key::Num4)
                     currentFig = Figures::GradientCircle;
 
-                // Переключение между константным цветом и uniform.
-                else if (keyPressed->code == sf::Keyboard::Key::Space)
-                    useUniformColor = !useUniformColor;
+                else if (keyPressed->code == sf::Keyboard::Key::Space) {
+                    switch (fillMode) {
+                    case FillMode::Constant: fillMode = FillMode::Uniform; break;
+                    case FillMode::Uniform: fillMode = FillMode::Gradient; break;
+                    case FillMode::Gradient: fillMode = FillMode::Constant; break;
+                    }
+                }
                 else if (keyPressed->code == sf::Keyboard::Key::R)
                     SetFigureColor(1.0f, 0.0f, 0.0f, 1.0f);
                 else if (keyPressed->code == sf::Keyboard::Key::G)
@@ -67,7 +75,7 @@ int main()
             break;
 
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        Draw(currentFig, useUniformColor);
+        Draw(currentFig, fillMode);
         window.display();
     }
 

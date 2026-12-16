@@ -16,7 +16,10 @@ int main()
     );
 
     window.setVerticalSyncEnabled(true);
-    window.setActive(true);
+    if (!window.setActive(true)) {
+        std::cout << "Could not activate the OpenGL context\n";
+        return -1;
+    }
 
     if (glewInit() != GLEW_OK) {
         std::cout << "GLEW initialization failed\n";
@@ -35,6 +38,7 @@ int main()
 
     // Инициализация VBO
     InitVBO();
+    InitTextures();
 
     // Выбранная фигура
     Figures currentFig = Figures::Tetrahedron;
@@ -42,13 +46,15 @@ int main()
     // Таймер для расчёта времени между кадрами
     sf::Clock clock;
 
-    while (window.isOpen()) {
+    bool running = true;
+    while (running) {
 
         // Обработка событий
         while (const std::optional event = window.pollEvent()) {
 
             if (event->is<sf::Event::Closed>()) {
-                window.close();
+                running = false;
+                break;
             }
             else if (const auto* resized =
                 event->getIf<sf::Event::Resized>()) {
@@ -68,10 +74,13 @@ int main()
 
                 else if (keyPressed->code == sf::Keyboard::Key::Num2)
                     currentFig = Figures::Cube;
+
+                else if (keyPressed->code == sf::Keyboard::Key::Num3)
+                    currentFig = Figures::MixedTextureCube;
             }
         }
 
-        if (!window.isOpen()) {
+        if (!running) {
             break;
         }
 

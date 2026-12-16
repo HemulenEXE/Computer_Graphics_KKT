@@ -1,9 +1,11 @@
 #include "Header.h"
+#include <array>
+#include <cstddef>
 
 // Вершинный шейдер для обычных фигур.
 const char* VertexShaderSource = R"(
  #version 330 core
- in vec2 coord;
+ layout (location = 0) in vec2 coord;
  void main() {
      gl_Position = vec4(coord, 0.0, 1.0);
  }
@@ -28,22 +30,22 @@ const char* FragShaderUniformSource = R"(
  }
 )";
 
-// Вершинный шейдер градиентного круга.
+// Вершинный шейдер для градиентной заливки.
 const char* GradientVertexShaderSource = R"(
  #version 330 core
- in vec2 coord;
- in vec3 vertexColor;
- out vec3 fragmentColor;
+ layout (location = 0) in vec2 coord;
+ layout (location = 1) in vec3 vertexColor;
+ smooth out vec3 fragmentColor;
  void main() {
      gl_Position = vec4(coord, 0.0, 1.0);
      fragmentColor = vertexColor;
  }
 )";
 
-// Фрагментный шейдер градиентного круга.
+// Фрагментный шейдер получает интерполированный цвет.
 const char* GradientFragShaderSource = R"(
  #version 330 core
- in vec3 fragmentColor;
+ smooth in vec3 fragmentColor;
  out vec4 color;
  void main() {
      color = vec4(fragmentColor, 1.0);
@@ -51,11 +53,6 @@ const char* GradientFragShaderSource = R"(
 )";
 
 struct Vertex {
-    GLfloat x;
-    GLfloat y;
-};
-
-struct GradientVertex {
     GLfloat x, y;
     GLfloat r, g, b;
 };
@@ -65,45 +62,65 @@ GLuint UniformProgram;
 GLuint GradientProgram;
 GLuint VBO;
 
-GLint Attrib_vertex;
+constexpr GLuint PositionAttribute = 0;
+constexpr GLuint ColorAttribute = 1;
 GLint Uniform_color;
-GLint GradientAttrib_vertex;
-GLint GradientAttrib_color;
 
 GLfloat FigureColor[4] = { 0.0f, 1.0f, 0.0f, 1.0f };
 
-Vertex Quadrilateral[4] = {
-    { -0.5f, -0.5f },
-    { -0.3f, 0.5f },
-    { 0.5f, 0.5f },
-    { 0.3f, -0.5f }
+constexpr Vertex Quadrilateral[] = {
+    { -0.5f, -0.5f, 1.0f, 0.0f, 0.0f },
+    { -0.3f,  0.5f, 0.0f, 1.0f, 0.0f },
+    {  0.5f,  0.5f, 0.0f, 0.0f, 1.0f },
+    {  0.3f, -0.5f, 1.0f, 1.0f, 0.0f }
 };
 
-Vertex Fan[8] = {
-    { 0.0f, -0.6f },
-    { -0.6f, 0.1f },
-    //{ -0.65f, 0.35f },
-    { -0.4f, 0.5f },
-    { 0.0f, 0.6f },
-    { 0.4f, 0.5f },
-    //{ 0.65f, 0.35f },
-    { 0.6f, 0.1f }
+constexpr Vertex Fan[] = {
+    {  0.0f, -0.6f, 1.0f, 0.0f, 0.0f },
+    { -0.6f,  0.1f, 1.0f, 1.0f, 0.0f },
+    { -0.4f,  0.5f, 0.0f, 1.0f, 0.0f },
+    {  0.0f,  0.6f, 0.0f, 1.0f, 1.0f },
+    {  0.4f,  0.5f, 0.0f, 0.0f, 1.0f },
+    {  0.6f,  0.1f, 1.0f, 0.0f, 1.0f }
 };
 
-Vertex Pentagon[5];
+template <std::size_t VertexCount>
+constexpr auto MakeTriangles(const Vertex (&vertices)[VertexCount])
+{
+    std::array<Vertex, 3 * (VertexCount - 2)> triangles{};
+    for (std::size_t i = 0; i < VertexCount - 2; ++i) {
+        triangles[3 * i] = vertices[0];
+        triangles[3 * i + 1] = vertices[i + 1];
+        triangles[3 * i + 2] = vertices[i + 2];
+    }
+    return triangles;
+}
+
+constexpr auto QuadrilateralTriangles = MakeTriangles(Quadrilateral);
+constexpr auto FanTriangles = MakeTriangles(Fan);
+constexpr std::size_t PentagonVertexCount = 5;
+std::array<Vertex, 3 * (PentagonVertexCount - 2)> PentagonTriangles;
 
 const int GradientCircleSegments = 64;
 // Центр + 64 точки окружности + повтор первой точки для замыкания.
 const int GradientCircleVertexCount = GradientCircleSegments + 2;
-GradientVertex GradientCircle[GradientCircleVertexCount];
+Vertex GradientCircle[GradientCircleVertexCount];
 
 void InitPentagon()
 {
-    for (int i = 0; i < 5; i++) {
-        float angle = 2.0f * 3.14159265f * i / 5;
-        Pentagon[i].x = 0.5f * cos(angle);
-        Pentagon[i].y = 0.5f * sin(angle);
+    Vertex vertices[PentagonVertexCount] = {
+        { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f },
+        { 0.0f, 0.0f, 1.0f, 1.0f, 0.0f },
+        { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f },
+        { 0.0f, 0.0f, 0.0f, 0.0f, 1.0f },
+        { 0.0f, 0.0f, 1.0f, 0.0f, 1.0f }
+    };
+    for (std::size_t i = 0; i < PentagonVertexCount; ++i) {
+        float angle = 2.0f * 3.14159265f * i / PentagonVertexCount;
+        vertices[i].x = 0.5f * cos(angle);
+        vertices[i].y = 0.5f * sin(angle);
     }
+    PentagonTriangles = MakeTriangles(vertices);
 }
 
 // Создаём круг: белый центр и разноцветная окружность.
@@ -224,14 +241,9 @@ void InitShader()
     if (Program == 0 || UniformProgram == 0 || GradientProgram == 0)
         return;
 
-    Attrib_vertex = glGetAttribLocation(Program, "coord");
     Uniform_color = glGetUniformLocation(UniformProgram, "figureColor");
-    GradientAttrib_vertex = glGetAttribLocation(GradientProgram, "coord");
-    GradientAttrib_color = glGetAttribLocation(GradientProgram, "vertexColor");
-
-    if (Attrib_vertex == -1 || Uniform_color == -1 ||
-        GradientAttrib_vertex == -1 || GradientAttrib_color == -1) {
-        std::cout << "Could not find shader attribute or uniform\n";
+    if (Uniform_color == -1) {
+        std::cout << "Could not find figureColor uniform\n";
         return;
     }
 
@@ -255,69 +267,52 @@ void SetFigureColor(float r, float g, float b, float a)
     FigureColor[3] = a;
 }
 
-void DrawFigure(Figures fig)
+void DrawVertices(const Vertex* vertices, GLsizei count, GLenum primitive)
 {
     glBindBuffer(GL_ARRAY_BUFFER, VBO);
-    glVertexAttribPointer(Attrib_vertex, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)0);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(Vertex) * count, vertices);
+    glEnableVertexAttribArray(PositionAttribute);
+    glEnableVertexAttribArray(ColorAttribute);
+    glVertexAttribPointer(PositionAttribute, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), nullptr);
+    glVertexAttribPointer(ColorAttribute, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+        reinterpret_cast<const void*>(offsetof(Vertex, r)));
+    glDrawArrays(primitive, 0, count);
+    glDisableVertexAttribArray(ColorAttribute);
+    glDisableVertexAttribArray(PositionAttribute);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+void Draw(Figures fig, FillMode fillMode)
+{
+    if (fig == Figures::GradientCircle)
+        fillMode = FillMode::Gradient;
+
+    switch (fillMode) {
+    case FillMode::Constant:
+        glUseProgram(Program);
+        break;
+    case FillMode::Uniform:
+        glUseProgram(UniformProgram);
+        glUniform4fv(Uniform_color, 1, FigureColor);
+        break;
+    case FillMode::Gradient:
+        glUseProgram(GradientProgram);
+        break;
+    }
 
     switch (fig) {
     case Figures::Quadrilateral:
-        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(Quadrilateral), Quadrilateral);
-        glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+        DrawVertices(QuadrilateralTriangles.data(), static_cast<GLsizei>(QuadrilateralTriangles.size()), GL_TRIANGLES);
         break;
     case Figures::Fan:
-        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(Fan), Fan);
-        glDrawArrays(GL_TRIANGLE_FAN, 0, 6);
+        DrawVertices(FanTriangles.data(), static_cast<GLsizei>(FanTriangles.size()), GL_TRIANGLES);
         break;
     case Figures::Pentagon:
-        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(Pentagon), Pentagon);
-        glDrawArrays(GL_TRIANGLE_FAN, 0, 5);
+        DrawVertices(PentagonTriangles.data(), static_cast<GLsizei>(PentagonTriangles.size()), GL_TRIANGLES);
         break;
-    default:
+    case Figures::GradientCircle:
+        DrawVertices(GradientCircle, GradientCircleVertexCount, GL_TRIANGLE_FAN);
         break;
-    }
-
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-}
-
-void DrawGradientCircle()
-{
-    glBindBuffer(GL_ARRAY_BUFFER, VBO);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(GradientCircle), GradientCircle);
-
-    glEnableVertexAttribArray(GradientAttrib_vertex);
-    glEnableVertexAttribArray(GradientAttrib_color);
-
-    glVertexAttribPointer(GradientAttrib_vertex, 2, GL_FLOAT, GL_FALSE,
-        sizeof(GradientVertex), (void*)0);
-    glVertexAttribPointer(GradientAttrib_color, 3, GL_FLOAT, GL_FALSE,
-        sizeof(GradientVertex), (void*)(2 * sizeof(GLfloat)));
-
-    glDrawArrays(GL_TRIANGLE_FAN, 0, GradientCircleVertexCount);
-
-    glDisableVertexAttribArray(GradientAttrib_vertex);
-    glDisableVertexAttribArray(GradientAttrib_color);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-}
-
-void Draw(Figures fig, bool useUniformColor)
-{
-    if (fig == Figures::GradientCircle) {
-        glUseProgram(GradientProgram);
-        DrawGradientCircle();
-    }
-    else {
-        if (useUniformColor) {
-            glUseProgram(UniformProgram);
-            glUniform4fv(Uniform_color, 1, FigureColor);
-        }
-        else {
-            glUseProgram(Program);
-        }
-
-        glEnableVertexAttribArray(Attrib_vertex);
-        DrawFigure(fig);
-        glDisableVertexAttribArray(Attrib_vertex);
     }
 
     glUseProgram(0);

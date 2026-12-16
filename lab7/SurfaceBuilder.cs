@@ -30,14 +30,10 @@ public static class SurfaceBuilder
 {
     public const int MaxDivisions = 200;
 
-    /// <summary>Значения |z| больше этого порога считаются «бесконечными» и такие точки пропускаются.</summary>
+  
     public const double MaxAbsZ = 100.0;
 
-    /// <summary>
-    /// Строит сегмент поверхности z = f(x, y) на [x0, x1] × [y0, y1]
-    /// с одинаковым числом разбиений по X и Y. Каждая ячейка сетки делится на два треугольника.
-    /// Точки, где функция не определена (NaN, ±∞, слишком большие значения), пропускаются вместе с гранями, которые их используют.
-    /// </summary>
+  
     public static Polyhedron Build(
         Func<double, double, double> function,
         double x0, double x1,

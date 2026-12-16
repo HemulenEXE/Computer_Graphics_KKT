@@ -5,7 +5,7 @@
 #include <SFML/OpenGL.hpp>
 #include <SFML/Window.hpp>
 
-enum class Figures { Tetrahedron, Cube};
+enum class Figures { Tetrahedron, Cube, MixedTextureCube };
 
 extern float tetraX;
 extern float tetraY;
@@ -23,6 +23,7 @@ void InitTetrahedron();
 void InitCube();
 void InitShader();
 void InitVBO();
+void InitTextures();
 void Draw(Figures fig);
 void UpdateInput(Figures currentFig, float deltaTime);
 void Release();

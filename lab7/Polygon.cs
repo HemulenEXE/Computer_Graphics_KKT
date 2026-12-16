@@ -4,7 +4,6 @@ public sealed class Polygon
 {
     public IReadOnlyList<int> VertexIndices { get; }
 
-    /// <summary>Единичная внешняя нормаль в координатах модели; нулевая у вырожденной грани.</summary>
     public Point Normal { get; private set; } = new(0, 0, 0);
 
     public Point Center { get; private set; } = new(0, 0, 0);
@@ -17,8 +16,7 @@ public sealed class Polygon
             VertexIndices.Average(i => vertices[i].Y),
             VertexIndices.Average(i => vertices[i].Z));
 
-        // Сумма (B - A) × (C - A) по вееру треугольников.
-        // Работает и тогда, когда первые три вершины лежат на одной прямой.
+
         Point a = vertices[VertexIndices[0]];
         for (int i = 1; i < VertexIndices.Count - 1; i++)
         {
