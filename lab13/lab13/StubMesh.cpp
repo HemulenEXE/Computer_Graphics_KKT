@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <vector>
+#include <glm/glm.hpp>
 
 #include <SFML/Graphics/Image.hpp>
 
@@ -68,6 +69,29 @@ Mesh createStubCubeMesh()
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<const void*>(offsetof(Vertex, u)));
     glEnableVertexAttribArray(2);
 
+    // Буфер матриц экземпляров
+    glGenBuffers(1, &mesh.instanceVBO);
+
+    glBindBuffer(GL_ARRAY_BUFFER, mesh.instanceVBO);
+
+    for (int i = 0; i < 4; ++i)
+    {
+        glVertexAttribPointer(
+            3 + i,
+            4,
+            GL_FLOAT,
+            GL_FALSE,
+            sizeof(InstanceData),
+            reinterpret_cast<const void*>(
+                offsetof(InstanceData, model) + sizeof(glm::vec4) * i
+                )
+        );
+
+        glEnableVertexAttribArray(3 + i);
+
+        glVertexAttribDivisor(3 + i, 1);
+    }
+
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
 
@@ -102,6 +126,8 @@ void destroyMesh(Mesh& mesh)
 {
     if (mesh.vbo)
         glDeleteBuffers(1, &mesh.vbo);
+    if (mesh.instanceVBO)
+        glDeleteBuffers(1, &mesh.instanceVBO);
     if (mesh.vao)
         glDeleteVertexArrays(1, &mesh.vao);
     if (mesh.texture)

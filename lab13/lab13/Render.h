@@ -7,15 +7,25 @@
 
 #include "SolarSystem.h"
 
-// ВРЕМЕННЫЙ минимальный рендер для проверки камеры и орбит.
-// Участник 2 заменит его своим пайплайном (шейдеры + инстансинг).
 GLuint initRenderShader();
+GLuint initInstancedRenderShader();
 void destroyRenderShader(GLuint program);
 
-// Отрисовка всех объектов сцены: геометрия общая (один VAO),
-// для каждого экземпляра меняется только uniform model.
-void drawScene(
+//Отрисока центрального объекта солнечной системы 
+void drawObject(
     GLuint program,
-    const std::vector<SceneObject>& objects,
+    const Mesh& mesh,
+    GLuint texture,
+    const glm::mat4& model,
     const glm::mat4& view,
-    const glm::mat4& projection);
+    const glm::mat4& projection
+);
+//Отрисовка инстанцированных объектов (орбита)
+void drawInstancedObjects(
+    GLuint program,
+    const Mesh& mesh,
+    const std::vector<SceneObject>& objects,
+    std::size_t firstObject,
+    const glm::mat4& view,
+    const glm::mat4& projection
+);
