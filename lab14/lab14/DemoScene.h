@@ -14,11 +14,22 @@
 // на разной геометрии и в динамике.
 class DemoScene
 {
+    
+
 public:
-    void init(const Mesh* sphere, const Mesh* torus, const Mesh* cube, const Mesh* plane);
+    void init();
+    ~DemoScene();
 
     // Обновление орбиты лампочки и вращения объектов
     void update(float deltaTime);
+
+    //Добавление объекта на сцену 
+    void addObject(
+        int meshIndex,
+        glm::vec3 position,
+        float targetHeight,
+        glm::vec3 rotation,
+        int shadingModel);
 
     // -1 — вернуть модели по столбцам, иначе ShadingModel для всех 9 объектов
     void setModelOverride(int forcedModel);
@@ -27,18 +38,16 @@ public:
     void setLightOrbitEnabled(bool enabled) { m_lightOrbitEnabled = enabled; }
     bool isLightOrbitEnabled() const { return m_lightOrbitEnabled; }
 
-    // X-координата столбца (для подписей HUD) и позиция подписи столбца
-    glm::vec3 getColumnLabelPosition(int column) const;
-
     LightSettings& getLights() { return m_lights; }
     const LightSettings& getLights() const { return m_lights; }
     const std::vector<SceneObject>& getObjects() const { return m_objects; }
 
 private:
-    void updateTransforms();
+    void updateLightPosition();
 
+    std::vector<Mesh> m_meshes; 
     std::vector<SceneObject> m_objects; // [0] пол, [1..9] сетка, [10] маркер лампы
-    std::array<int, 9> m_baseModels{};  // модели по столбцам
+    std::vector<int> m_baseModels;  // модели по столбцам
     const Mesh* m_sphere = nullptr;
     const Mesh* m_torus = nullptr;
     const Mesh* m_cube = nullptr;

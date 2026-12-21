@@ -10,21 +10,34 @@
 
 namespace
 {
-    // Формат вершины: позиция, нормаль, текстурные координаты.
-    // Участник 1 заполнит его из .obj (f v/vt/vn), шейдер уже совместим.
-    struct Vertex
-    {
-        GLfloat x, y, z;
-        GLfloat nx, ny, nz;
-        GLfloat u, v;
-    };
-
     const float PI = 3.14159265358979323846f;
 
     // Однократная загрузка геометрии в память GPU
     Mesh uploadMesh(const std::vector<Vertex>& vertices, GLuint texture)
     {
         Mesh mesh;
+        mesh.vertexCount = static_cast<GLsizei>(vertices.size());
+        mesh.texture = texture;
+
+        if (!vertices.empty())
+        {
+            mesh.boundsMin = glm::vec3(
+                vertices[0].x,
+                vertices[0].y,
+                vertices[0].z
+            );
+
+            mesh.boundsMax = mesh.boundsMin;
+
+            for (const Vertex& v : vertices)
+            {
+                glm::vec3 p(v.x, v.y, v.z);
+
+                mesh.boundsMin = glm::min(mesh.boundsMin, p);
+                mesh.boundsMax = glm::max(mesh.boundsMax, p);
+            }
+        }
+        
         mesh.vertexCount = static_cast<GLsizei>(vertices.size());
         mesh.texture = texture;
 
@@ -66,157 +79,248 @@ namespace
     }
 }
 
-Mesh createSphereMesh(float radius, int slices, int stacks, GLuint texture)
+
+// Преобразование OBJ-индекса в индекс C++-массива.
+// OBJ использует индексацию с 1.
+// Отрицательные индексы отсчитываются с конца массива.
+int resolveIndex(int index, size_t count)
 {
-    // UV-сфера; нормаль аналитическая — направление от центра
-    auto point = [radius](float theta, float phi) {
-        return Vertex{
-            radius * std::sin(theta) * std::cos(phi),
-            radius * std::cos(theta),
-            radius * std::sin(theta) * std::sin(phi),
-            std::sin(theta) * std::cos(phi),
-            std::cos(theta),
-            std::sin(theta) * std::sin(phi),
-            phi / (2.0f * PI), theta / PI
-        };
+    if (index == 0)
+        throw std::runtime_error("OBJ index cannot be zero");
+
+    int result;
+
+    if (index > 0)
+        result = index - 1;
+    else
+        result = static_cast<int>(count) + index;
+
+    if (result < 0 || result >= static_cast<int>(count))
+        throw std::runtime_error("OBJ index out of range");
+
+    return result;
+}
+
+// Разбор одного элемента грани: v/vt/vn
+ObjIndex parseFaceIndex(const std::string& token)
+{
+    std::istringstream stream(token);
+
+    ObjIndex result{};
+
+    std::string position;
+    std::string texCoord;
+    std::string normal;
+    std::string extra;
+
+    if (!std::getline(stream, position, '/') ||
+        !std::getline(stream, texCoord, '/') ||
+        !std::getline(stream, normal, '/') ||
+        std::getline(stream, extra, '/'))
+    {
+        throw std::runtime_error(
+            "Invalid face format: " + token
+        );
+    }
+
+    if (position.empty() || texCoord.empty() || normal.empty())
+        throw std::runtime_error(
+            "Missing position, UV or normal in face: " + token
+        );
+
+    try
+    {
+        size_t used = 0;
+
+        result.position = std::stoi(position, &used);
+        if (used != position.size())
+            throw std::runtime_error("Invalid position index");
+
+        result.texCoord = std::stoi(texCoord, &used);
+        if (used != texCoord.size())
+            throw std::runtime_error("Invalid UV index");
+
+        result.normal = std::stoi(normal, &used);
+        if (used != normal.size())
+            throw std::runtime_error("Invalid normal index");
+    }
+    catch (const std::exception&)
+    {
+        throw std::runtime_error(
+            "Invalid face index: " + token
+        );
+    }
+
+    return result;
+}
+
+// Получение Vertex по трём индексам OBJ
+Vertex makeVertex(
+    const ObjIndex& index,
+    const std::vector<glm::vec3>& positions,
+    const std::vector<glm::vec2>& texCoords,
+    const std::vector<glm::vec3>& normals)
+{
+    const int p = resolveIndex(index.position, positions.size());
+    const int t = resolveIndex(index.texCoord, texCoords.size());
+    const int n = resolveIndex(index.normal, normals.size());
+
+    const glm::vec3& position = positions[p];
+    const glm::vec2& uv = texCoords[t];
+    const glm::vec3& normal = normals[n];
+
+    return Vertex{
+        position.x, position.y, position.z,
+        normal.x, normal.y, normal.z,
+        uv.x, 1.0f - uv.y
     };
+}
+
+Mesh loadObjMesh(
+    const std::string& objPath,
+    const std::string& texturePath)
+{
+    std::ifstream file(objPath);
+
+    if (!file.is_open())
+        throw std::runtime_error(
+            "Cannot open OBJ file: " + objPath
+        );
+
+    std::vector<glm::vec3> positions;
+    std::vector<glm::vec2> texCoords;
+    std::vector<glm::vec3> normals;
 
     std::vector<Vertex> vertices;
-    vertices.reserve(static_cast<size_t>(slices) * stacks * 6);
-    for (int i = 0; i < stacks; ++i)
+
+    std::string line;
+    size_t lineNumber = 0;
+
+    try
     {
-        const float t0 = PI * i / stacks;
-        const float t1 = PI * (i + 1) / stacks;
-        for (int j = 0; j < slices; ++j)
+        while (std::getline(file, line))
         {
-            const float p0 = 2.0f * PI * j / slices;
-            const float p1 = 2.0f * PI * (j + 1) / slices;
-            const Vertex a = point(t0, p0), b = point(t1, p0);
-            const Vertex c = point(t1, p1), d = point(t0, p1);
-            vertices.insert(vertices.end(), { a, b, c, a, c, d });
+            ++lineNumber;
+
+            // Игнорируем комментарии и пустые строки
+            std::istringstream stream(line);
+
+            std::string type;
+            stream >> type;
+
+            if (type.empty() || type[0] == '#')
+                continue;
+
+            if (type == "v")
+            {
+                glm::vec3 position;
+                if (!(stream >> position.x >> position.y >> position.z))
+                    throw std::runtime_error("Invalid vertex");
+
+                positions.push_back(position);
+            }
+            else if (type == "vt")
+            {
+                glm::vec2 uv;
+                if (!(stream >> uv.x >> uv.y))
+                    throw std::runtime_error("Invalid texture coordinate");
+
+                texCoords.push_back(uv);
+            }
+            else if (type == "vn")
+            {
+                glm::vec3 normal;
+                if (!(stream >> normal.x >> normal.y >> normal.z))
+                    throw std::runtime_error("Invalid normal");
+
+                if (glm::length(normal) < 1e-8f)
+                    throw std::runtime_error("Zero-length normal");
+
+                // Нормали из файла сохраняем по направлению,
+                // нормализуя их для корректного освещения.
+                normals.push_back(glm::normalize(normal));
+            }
+            else if (type == "f")
+            {
+                std::vector<ObjIndex> face;
+
+                std::string token;
+
+                while (stream >> token)
+                {
+                    if (!token.empty() && token[0] == '#')
+                        break;
+
+                    face.push_back(parseFaceIndex(token));
+                }
+
+                if (face.size() < 3)
+                    throw std::runtime_error(
+                        "Face must have at least 3 vertices"
+                    );
+
+                // Триангуляция методом веера:
+                // (0,1,2), (0,2,3)
+
+                for (size_t i = 1; i + 1 < face.size(); ++i)
+                {
+                    vertices.push_back(
+                        makeVertex(face[0], positions, texCoords, normals)
+                    );
+
+                    vertices.push_back(
+                        makeVertex(face[i], positions, texCoords, normals)
+                    );
+
+                    vertices.push_back(
+                        makeVertex(face[i + 1], positions, texCoords, normals)
+                    );
+                }
+            }
         }
     }
-    return uploadMesh(vertices, texture);
-}
-
-Mesh createTorusMesh(float majorRadius, float minorRadius, int sides, int rings, GLuint texture)
-{
-    // Тор вокруг оси Y; нормаль аналитическая — от центра трубки
-    auto point = [majorRadius, minorRadius](float u, float v) {
-        const float cu = std::cos(u), su = std::sin(u);
-        const float cv = std::cos(v), sv = std::sin(v);
-        return Vertex{
-            (majorRadius + minorRadius * cv) * cu,
-            minorRadius * sv,
-            (majorRadius + minorRadius * cv) * su,
-            cv * cu, sv, cv * su,
-            u / (2.0f * PI), v / (2.0f * PI)
-        };
-    };
-
-    std::vector<Vertex> vertices;
-    vertices.reserve(static_cast<size_t>(sides) * rings * 6);
-    for (int i = 0; i < sides; ++i)
+    catch (const std::exception& e)
     {
-        const float u0 = 2.0f * PI * i / sides;
-        const float u1 = 2.0f * PI * (i + 1) / sides;
-        for (int j = 0; j < rings; ++j)
-        {
-            const float v0 = 2.0f * PI * j / rings;
-            const float v1 = 2.0f * PI * (j + 1) / rings;
-            const Vertex a = point(u0, v0), b = point(u1, v0);
-            const Vertex c = point(u1, v1), d = point(u0, v1);
-            vertices.insert(vertices.end(), { a, b, c, a, c, d });
-        }
+        //throw std::runtime_error(
+        //    objPath + ":" + std::to_string(lineNumber) +
+        //    ": " + e.what()
+        //);
+        std::cerr
+            << "OBJ parsing error!\n"
+            << "File: " << objPath << "\n"
+            << "Line: " << lineNumber << "\n"
+            << "Reason: " << e.what() << "\n"
+            << "Content: " << line << "\n";
+
+        throw;
     }
-    return uploadMesh(vertices, texture);
+
+    if (vertices.empty())
+        throw std::runtime_error(
+            "OBJ contains no geometry: " + objPath
+        );
+
+    // Загружаем текстуру
+    sf::Image image;
+
+    if (!image.loadFromFile(texturePath))
+        throw std::runtime_error(
+            "Cannot load texture: " + texturePath
+        );
+
+    GLuint texture = uploadTexture(image);
+
+    // Загружаем геометрию в GPU
+    try
+    {
+        return uploadMesh(vertices, texture);
+    }
+    catch (...)
+    {
+        glDeleteTextures(1, &texture);
+        throw;
+    }
 }
-Mesh createCubeMesh(float size, GLuint texture)
-{
-    const float h = size * 0.5f;
-    std::vector<Vertex> vertices;
-    vertices.reserve(36);
-
-    // Грань по 4 углам (против часовой стрелки снаружи), нормаль грани
-    auto face = [&vertices](Vertex a, Vertex b, Vertex c, Vertex d, float nx, float ny, float nz) {
-        a.u = 0.0f; a.v = 0.0f;
-        b.u = 1.0f; b.v = 0.0f;
-        c.u = 1.0f; c.v = 1.0f;
-        d.u = 0.0f; d.v = 1.0f;
-        for (Vertex* vtx : { &a, &b, &c, &d }) { vtx->nx = nx; vtx->ny = ny; vtx->nz = nz; }
-        vertices.insert(vertices.end(), { a, b, c, a, c, d });
-    };
-
-    const Vertex p000{ -h, -h, -h, 0, 0, 0, 0, 0 }, p100{ h, -h, -h, 0, 0, 0, 0, 0 };
-    const Vertex p101{ h, -h, h, 0, 0, 0, 0, 0 }, p001{ -h, -h, h, 0, 0, 0, 0, 0 };
-    const Vertex p010{ -h, h, -h, 0, 0, 0, 0, 0 }, p110{ h, h, -h, 0, 0, 0, 0, 0 };
-    const Vertex p111{ h, h, h, 0, 0, 0, 0, 0 }, p011{ -h, h, h, 0, 0, 0, 0, 0 };
-
-    face(p001, p101, p111, p011, 0, 0, 1);   // передняя (+Z)
-    face(p100, p000, p010, p110, 0, 0, -1);  // задняя (-Z)
-    face(p000, p001, p011, p010, -1, 0, 0);  // левая (-X)
-    face(p101, p100, p110, p111, 1, 0, 0);   // правая (+X)
-    face(p010, p011, p111, p110, 0, 1, 0);   // верхняя (+Y)
-    face(p000, p100, p101, p001, 0, -1, 0);  // нижняя (-Y)
-
-    return uploadMesh(vertices, texture);
-}
-
-Mesh createPlaneMesh(float size, GLuint texture)
-{
-    const float h = size * 0.5f;
-    const float tile = size * 0.25f; // сколько раз повторить текстуру
-    const Vertex a{ -h, 0.0f, -h, 0, 1, 0, 0.0f, 0.0f };
-    const Vertex b{ h, 0.0f, -h, 0, 1, 0, tile, 0.0f };
-    const Vertex c{ h, 0.0f, h, 0, 1, 0, tile, tile };
-    const Vertex d{ -h, 0.0f, h, 0, 1, 0, 0.0f, tile };
-    return uploadMesh({ a, b, c, a, c, d }, texture);
-}
-
-GLuint createCheckerTexture()
-{
-    constexpr unsigned int size = 128;
-    const sf::Color colors[2] = { sf::Color(96, 96, 104), sf::Color(168, 168, 176) };
-
-    sf::Image image({ size, size }, sf::Color::White);
-    for (unsigned int y = 0; y < size; ++y)
-        for (unsigned int x = 0; x < size; ++x)
-            image.setPixel({ x, y }, colors[(x / 16 + y / 16) % 2]);
-
-    return uploadTexture(image);
-}
-
-GLuint createSolidTexture(unsigned char r, unsigned char g, unsigned char b)
-{
-    // Почти однотонная текстура с легким шумом: не отвлекает от освещения,
-    // но показывает, что текстура действительно натянута
-    constexpr unsigned int size = 64;
-    sf::Image image({ size, size }, sf::Color(r, g, b));
-    for (unsigned int y = 0; y < size; ++y)
-        for (unsigned int x = 0; x < size; ++x)
-        {
-            const int noise = static_cast<int>((x * 7 + y * 13) % 9) - 4;
-            image.setPixel({ x, y }, sf::Color(
-                static_cast<std::uint8_t>(std::clamp(static_cast<int>(r) + noise, 0, 255)),
-                static_cast<std::uint8_t>(std::clamp(static_cast<int>(g) + noise, 0, 255)),
-                static_cast<std::uint8_t>(std::clamp(static_cast<int>(b) + noise, 0, 255))));
-        }
-    return uploadTexture(image);
-}
-
-GLuint createStripesTexture()
-{
-    constexpr unsigned int size = 128;
-    const sf::Color colors[2] = { sf::Color(235, 235, 235), sf::Color(150, 170, 210) };
-
-    sf::Image image({ size, size }, sf::Color::White);
-    for (unsigned int y = 0; y < size; ++y)
-        for (unsigned int x = 0; x < size; ++x)
-            image.setPixel({ x, y }, colors[(x / 16) % 2]);
-
-    return uploadTexture(image);
-}
-
 void destroyMesh(Mesh& mesh)
 {
     if (mesh.vbo)

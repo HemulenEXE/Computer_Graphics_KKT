@@ -33,14 +33,12 @@ namespace
         return sf::String::fromUtf8(s.begin(), s.end());
     }
 
-    // HUD: текущие параметры + подписи столбцов прямо над объектами
+    // HUD: текущие параметры освещения и управления
     void drawHud(
         sf::RenderWindow& window,
         const sf::Font* font,
         const DemoScene& scene,
-        const ShadingSettings& settings,
-        const glm::mat4& view,
-        const glm::mat4& projection)
+        const ShadingSettings& settings)
     {
         if (!font)
             return;
@@ -60,52 +58,48 @@ namespace
             text.setString(utf8(s));
             text.setPosition({ 12.0f, y });
             window.draw(text);
-        };
+            };
 
         drawLine(8.0f, "Lab 14 — часть 3: модели освещения");
+
         const std::string mode = scene.getModelOverride() < 0
-            ? "модели по столбцам: Phong | Toon | Minnaert"
-            : std::string("все объекты: ") + modelName(scene.getModelOverride());
+            ? "базовые настройки объектов"
+            : std::string("все объекты: ") +
+            modelName(scene.getModelOverride());
+
         drawLine(30.0f, "Режим: " + mode);
 
         std::ostringstream line;
-        line << std::fixed << std::setprecision(2)
-             << "Блеск: " << settings.shininess << " [-/=]    Ступени toon: " << settings.toonLevels
-             << " [[/]]    Minnaert k: " << settings.minnaertK << " [,/.]    Oren sigma: "
-             << settings.orenSigma << " [; / ']";
-        drawLine(52.0f, line.str());
-        line.str("");
 
-        line << "Свет: солнце [O] " << (lights.dirEnabled ? "вкл" : "выкл")
-             << " | лампа [P] " << (lights.pointEnabled ? "вкл" : "выкл")
-             << " | орбита лампы [F] " << (scene.isLightOrbitEnabled() ? "вкл" : "выкл");
+        line << std::fixed << std::setprecision(2)
+            << "Блеск: " << settings.shininess << " [-/=]"
+            << "    Ступени toon: " << settings.toonLevels << " [[/]]"
+            << "    Minnaert k: " << settings.minnaertK << " [,/.]"
+            << "    Oren sigma: " << settings.orenSigma << " [; / ']";
+
+        drawLine(52.0f, line.str());
+
+        line.str("");
+        line.clear();
+
+        line << "Свет: солнце [O] "
+            << (lights.dirEnabled ? "вкл" : "выкл")
+            << " | лампа [P] "
+            << (lights.pointEnabled ? "вкл" : "выкл")
+            << " | орбита лампы [F] "
+            << (scene.isLightOrbitEnabled() ? "вкл" : "выкл");
+
         drawLine(74.0f, line.str());
 
-        drawLine(static_cast<float>(size.y) - 48.0f,
-                 "0 — по столбцам · 1 Phong · 2 Toon · 3 Minnaert · 4 Oren-Nayar · R — сброс");
-        drawLine(static_cast<float>(size.y) - 26.0f,
-                 "Камера: W/S/A/D + Space/Shift, ПКМ+мышь или стрелки · Esc — выход");
+        drawLine(
+            static_cast<float>(size.y) - 48.0f,
+            "0 — базовый режим · 1 Phong · 2 Toon · 3 Minnaert · 4 Oren-Nayar · R — сброс"
+        );
 
-        // Подписи столбцов: 3D-точка над сценой проецируется на экран
-        text.setCharacterSize(22);
-        const glm::vec4 viewport(0.0f, 0.0f, static_cast<float>(size.x), static_cast<float>(size.y));
-        auto drawLabel = [&](const glm::vec3& worldPos, const std::string& s) {
-            const glm::vec3 p = glm::project(worldPos, view, projection, viewport);
-            if (p.z < 0.0f || p.z > 1.0f)
-                return;
-            text.setString(utf8(s));
-            const sf::FloatRect bounds = text.getLocalBounds();
-            text.setOrigin({ bounds.position.x + bounds.size.x * 0.5f, 0.0f });
-            text.setPosition({ p.x, static_cast<float>(size.y) - p.y });
-            window.draw(text);
-        };
-
-        if (scene.getModelOverride() < 0)
-            for (int col = 0; col < 3; ++col)
-                drawLabel(scene.getColumnLabelPosition(col), modelName(col));
-        else
-            drawLabel(scene.getColumnLabelPosition(1),
-                      std::string("Все: ") + modelName(scene.getModelOverride()));
+        drawLine(
+            static_cast<float>(size.y) - 26.0f,
+            "Камера: W/S/A/D + Space/Shift, ПКМ+мышь или стрелки · Esc — выход"
+        );
 
         window.popGLStates();
     }
@@ -139,23 +133,12 @@ int main()
     glEnable(GL_DEPTH_TEST);
     glClearColor(0.06f, 0.07f, 0.12f, 1.0f);
 
-    // Заглушки участника 1: процедурные меши + текстуры (будут .obj + файлы)
-    const GLuint floorTexture = createCheckerTexture();
-    const GLuint cubeTexture = createCheckerTexture();
-    const GLuint sphereTexture = createSolidTexture(235, 228, 218);
-    const GLuint torusTexture = createStripesTexture();
-
-    Mesh sphere = createSphereMesh(1.15f, 48, 32, sphereTexture);
-    Mesh torus = createTorusMesh(0.8f, 0.35f, 64, 32, torusTexture);
-    Mesh cube = createCubeMesh(1.6f, cubeTexture);
-    Mesh plane = createPlaneMesh(40.0f, floorTexture);
-
     // Часть 3: шейдер с моделями освещения
     const GLuint program = initShadingProgram();
 
     Camera camera(glm::vec3(0.0f, 7.5f, 15.0f), -90.0f, -22.0f);
     DemoScene scene;
-    scene.init(&sphere, &torus, &cube, &plane);
+    scene.init();
 
     ShadingSettings shading;
     LightSettings& lights = scene.getLights();
@@ -260,14 +243,10 @@ int main()
         drawScene(program, scene.getObjects(), view, projection,
                   camera.getPosition(), scene.getLights(), shading);
 
-        drawHud(window, fontLoaded ? &font : nullptr, scene, shading, view, projection);
+        drawHud(window, fontLoaded ? &font : nullptr, scene, shading);
         window.display();
     }
 
-    destroyMesh(sphere);
-    destroyMesh(torus);
-    destroyMesh(cube);
-    destroyMesh(plane);
     destroyShadingProgram(program);
 
     return 0;

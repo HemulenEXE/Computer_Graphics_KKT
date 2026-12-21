@@ -11,16 +11,37 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Camera.cpp"><Filter>Source Files</Filter></ClCompile>
-    <ClCompile Include="Main.cpp"><Filter>Source Files</Filter></ClCompile>
-    <ClCompile Include="Shading.cpp"><Filter>Source Files</Filter></ClCompile>
-    <ClCompile Include="DemoMeshes.cpp"><Filter>Source Files</Filter></ClCompile>
-    <ClCompile Include="DemoScene.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="Camera.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Main.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Shading.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="DemoMeshes.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="DemoScene.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Camera.h"><Filter>Header Files</Filter></ClInclude>
-    <ClInclude Include="Shading.h"><Filter>Header Files</Filter></ClInclude>
-    <ClInclude Include="DemoMeshes.h"><Filter>Header Files</Filter></ClInclude>
-    <ClInclude Include="DemoScene.h"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="Camera.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Shading.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DemoMeshes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DemoScene.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="packages.config" />
   </ItemGroup>
 </Project>
