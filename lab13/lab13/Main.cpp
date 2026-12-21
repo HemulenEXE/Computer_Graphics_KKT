@@ -39,9 +39,10 @@ int main()
     glEnable(GL_DEPTH_TEST);
     glClearColor(0.05f, 0.05f, 0.10f, 1.0f);
 
-    // Временный рендер и тестовый меш-заглушка (участники 1 и 2 заменят)
-    const GLuint program = initRenderShader();
-    Mesh stubMesh = createStubCubeMesh();
+    
+    const GLuint sunProgram = initRenderShader();
+    const GLuint planetProgram = initInstancedRenderShader();
+    Mesh stubMesh = createStubCubeMesh();// тестовый меш-заглушка (участники 1 заменит)
 
     // Часть 3: камера и логика орбит
     Camera camera;
@@ -106,12 +107,33 @@ int main()
         const glm::mat4 projection = camera.getProjectionMatrix(aspect);
 
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        drawScene(program, solarSystem.getObjects(), view, projection);
+
+        const auto& objects = solarSystem.getObjects();
+        // Солнце — отдельная отрисовка
+        drawObject(
+            sunProgram,
+            stubMesh,
+            stubMesh.texture, //Здесь должна быть отдельно загруженная текстура солнца (Участник 1)
+            objects[0].model,
+            view,
+            projection
+        );
+
+        // Пять планет — один instanced draw call
+        drawInstancedObjects(
+            planetProgram,
+            stubMesh,
+            objects,
+            1,
+            view,
+            projection
+        );
         window.display();
     }
 
     destroyMesh(stubMesh);
-    destroyRenderShader(program);
+    destroyRenderShader(sunProgram);
+    destroyRenderShader(planetProgram);
 
     return 0;
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <GL/glew.h>
+#include <glm/glm.hpp>
 
 // Готовая к отрисовке геометрия в памяти GPU.
 // ЗАГЛУШКА для проверки камеры и орбит: участник 1 заменит создание меша
@@ -11,6 +12,13 @@ struct Mesh
     GLuint vbo = 0;
     GLsizei vertexCount = 0;
     GLuint texture = 0;
+    GLuint instanceVBO = 0;
+};
+
+//Матрица для инстанированных объектов
+struct InstanceData
+{
+    glm::mat4 model;
 };
 
 // Тестовый куб: 36 вершин (позиция + цвет + UV), один раз загружается в VAO/VBO
