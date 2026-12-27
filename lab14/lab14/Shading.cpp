@@ -1,5 +1,7 @@
 #include "Shading.h"
 
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <vector>
 
@@ -8,9 +10,7 @@
 namespace
 {
     // ------------------------------------------------------------------
-    // Вершинный шейдер — ЗАГЛУШКА каркаса (участник 2 расширит: прожектор,
-    // дополнительные источники). Уже делает то, что нужно моделям света:
-    // мировые координаты фрагмента и нормали через матрицу нормалей.
+    // Вершинный шейдер передаёт позицию и нормаль в мировом пространстве и UV.
     // ------------------------------------------------------------------
     const char* vertexShaderSource = R"(
         #version 330 core
@@ -68,16 +68,35 @@ namespace
         uniform float uMinnaertK;      // Minnaert: степень «бархатности»
         uniform float uOrenSigma;      // Oren-Nayar: шероховатость в радианах
 
-        // Источники света (заглушка каркаса участника 2)
-        uniform vec3 uDirLightDirection;
-        uniform vec3 uDirLightColor;
-        uniform int  uDirLightEnabled;
-        uniform vec3 uPointLightPosition;
-        uniform vec3 uPointLightColor;
-        uniform int  uPointLightEnabled;
-        uniform float uAttConstant;
-        uniform float uAttLinear;
-        uniform float uAttQuadratic;
+        struct DirLight {
+            vec3 direction;
+            vec3 color;
+            float intensity;
+            bool enabled;
+        };
+
+        struct PointLight {
+            vec3 position;
+            vec3 color;
+            float intensity;
+            vec3 attenuation;
+            bool enabled;
+        };
+
+        struct SpotLight {
+            vec3 position;
+            vec3 direction;
+            vec3 color;
+            float intensity;
+            vec3 attenuation;
+            float cutOff;
+            float outerCutOff;
+            bool enabled;
+        };
+
+        uniform DirLight uDirLight;
+        uniform PointLight uPointLight;
+        uniform SpotLight uSpotLight;
 
         // ============================================================
         // МОДЕЛЬ 1: Phong — Ambient + Diffuse + Specular.
@@ -184,6 +203,44 @@ namespace
             return shadePhong(N, V, L, lightColor, texColor);
         }
 
+        float distanceAttenuation(vec3 coefficients, float d)
+        {
+            return 1.0 / max(dot(coefficients, vec3(1.0, d, d * d)), 1e-4);
+        }
+
+        vec3 shadeDirLight(vec3 N, vec3 V, vec3 texColor)
+        {
+            vec3 L = -uDirLight.direction;
+            vec3 lightColor = uDirLight.color * uDirLight.intensity;
+            return shadeSurface(N, V, L, lightColor, texColor);
+        }
+
+        vec3 shadePointLight(vec3 N, vec3 V, vec3 texColor)
+        {
+            vec3 toLight = uPointLight.position - FragPos;
+            float d = length(toLight);
+            vec3 L = toLight / max(d, 1e-4);
+            float attenuation = distanceAttenuation(uPointLight.attenuation, d);
+            vec3 lightColor = uPointLight.color * (uPointLight.intensity * attenuation);
+            return shadeSurface(N, V, L, lightColor, texColor);
+        }
+
+        vec3 shadeSpotLight(vec3 N, vec3 V, vec3 texColor)
+        {
+            vec3 toLight = uSpotLight.position - FragPos;
+            float d = length(toLight);
+            vec3 L = toLight / max(d, 1e-4);
+            // -L направлен от прожектора к фрагменту.
+            float cosAngle = dot(-L, uSpotLight.direction);
+            float coneWeight = smoothstep(uSpotLight.outerCutOff, uSpotLight.cutOff, cosAngle);
+            if (coneWeight <= 0.0)
+                return vec3(0.0);
+
+            float attenuation = distanceAttenuation(uSpotLight.attenuation, d);
+            vec3 lightColor = uSpotLight.color * (uSpotLight.intensity * attenuation * coneWeight);
+            return shadeSurface(N, V, L, lightColor, texColor);
+        }
+
         void main()
         {
             vec3 texColor = texture(objectTexture, TexCoord).rgb * uTint;
@@ -198,20 +255,12 @@ namespace
             vec3 V = normalize(uViewPos - FragPos);
             vec3 result = vec3(0.0);
 
-            // Направленный источник (заглушка участника 2)
-            if (uDirLightEnabled != 0) {
-                vec3 L = normalize(-uDirLightDirection);
-                result += shadeSurface(N, V, L, uDirLightColor, texColor);
-            }
-
-            // Точечный источник с затуханием 1/(kc + kl*d + kq*d^2)
-            if (uPointLightEnabled != 0) {
-                vec3 toLight = uPointLightPosition - FragPos;
-                float d = length(toLight);
-                vec3 L = toLight / max(d, 1e-4);
-                float attenuation = 1.0 / (uAttConstant + uAttLinear * d + uAttQuadratic * d * d);
-                result += shadeSurface(N, V, L, uPointLightColor * attenuation, texColor);
-            }
+            if (uDirLight.enabled)
+                result += shadeDirLight(N, V, texColor);
+            if (uPointLight.enabled)
+                result += shadePointLight(N, V, texColor);
+            if (uSpotLight.enabled)
+                result += shadeSpotLight(N, V, texColor);
 
             // Toon: обводка силуэта — затемнение на скользящих углах взгляда
             if (uShadingModel == 1) {
@@ -222,6 +271,47 @@ namespace
             color = vec4(result, 1.0);
         }
     )";
+
+    glm::vec3 unitLightDirection(const glm::vec3& direction)
+    {
+        const float lengthSquared = glm::dot(direction, direction);
+        if (lengthSquared <= 1e-8f)
+            return glm::vec3(0.0f, -1.0f, 0.0f);
+        return direction / std::sqrt(lengthSquared);
+    }
+
+    void uploadLights(GLuint program, const LightSettings& lights)
+    {
+        const DirLight& dir = lights.directional;
+        const PointLight& point = lights.point;
+        const SpotLight& spot = lights.spot;
+        const glm::vec3 dirDirection = unitLightDirection(dir.direction);
+        const glm::vec3 spotDirection = unitLightDirection(spot.direction);
+
+        // smoothstep требует outerCutOff < cutOff, а cos убывает с ростом угла.
+        const float innerAngle = std::clamp(spot.innerAngle, 0.0f, 89.0f);
+        const float outerAngle = std::clamp(spot.outerAngle, innerAngle + 0.1f, 89.9f);
+
+        glUniform3fv(glGetUniformLocation(program, "uDirLight.direction"), 1, glm::value_ptr(dirDirection));
+        glUniform3fv(glGetUniformLocation(program, "uDirLight.color"), 1, glm::value_ptr(dir.color));
+        glUniform1f(glGetUniformLocation(program, "uDirLight.intensity"), dir.intensity);
+        glUniform1i(glGetUniformLocation(program, "uDirLight.enabled"), dir.enabled);
+
+        glUniform3fv(glGetUniformLocation(program, "uPointLight.position"), 1, glm::value_ptr(point.position));
+        glUniform3fv(glGetUniformLocation(program, "uPointLight.color"), 1, glm::value_ptr(point.color));
+        glUniform1f(glGetUniformLocation(program, "uPointLight.intensity"), point.intensity);
+        glUniform3fv(glGetUniformLocation(program, "uPointLight.attenuation"), 1, glm::value_ptr(point.attenuation));
+        glUniform1i(glGetUniformLocation(program, "uPointLight.enabled"), point.enabled);
+
+        glUniform3fv(glGetUniformLocation(program, "uSpotLight.position"), 1, glm::value_ptr(spot.position));
+        glUniform3fv(glGetUniformLocation(program, "uSpotLight.direction"), 1, glm::value_ptr(spotDirection));
+        glUniform3fv(glGetUniformLocation(program, "uSpotLight.color"), 1, glm::value_ptr(spot.color));
+        glUniform1f(glGetUniformLocation(program, "uSpotLight.intensity"), spot.intensity);
+        glUniform3fv(glGetUniformLocation(program, "uSpotLight.attenuation"), 1, glm::value_ptr(spot.attenuation));
+        glUniform1f(glGetUniformLocation(program, "uSpotLight.cutOff"), std::cos(glm::radians(innerAngle)));
+        glUniform1f(glGetUniformLocation(program, "uSpotLight.outerCutOff"), std::cos(glm::radians(outerAngle)));
+        glUniform1i(glGetUniformLocation(program, "uSpotLight.enabled"), spot.enabled);
+    }
 
     void shaderLog(GLuint shader)
     {
@@ -253,6 +343,8 @@ GLuint initShadingProgram()
     glAttachShader(program, vShader);
     glAttachShader(program, fShader);
     glLinkProgram(program);
+    glDeleteShader(vShader);
+    glDeleteShader(fShader);
 
     int linkOk = 0;
     glGetProgramiv(program, GL_LINK_STATUS, &linkOk);
@@ -263,14 +355,13 @@ GLuint initShadingProgram()
         std::vector<char> infoLog(infologLen > 1 ? infologLen : 1);
         glGetProgramInfoLog(program, infologLen, nullptr, infoLog.data());
         std::cout << "error link shaders: " << infoLog.data() << "\n";
+        glDeleteProgram(program);
+        return 0;
     }
 
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program, "objectTexture"), 0);
     glUseProgram(0);
-
-    glDeleteShader(vShader);
-    glDeleteShader(fShader);
 
     return program;
 }
@@ -305,15 +396,7 @@ void drawScene(
     glUniform1f(glGetUniformLocation(program, "uMinnaertK"), settings.minnaertK);
     glUniform1f(glGetUniformLocation(program, "uOrenSigma"), settings.orenSigma);
 
-    glUniform3fv(glGetUniformLocation(program, "uDirLightDirection"), 1, glm::value_ptr(lights.dirDirection));
-    glUniform3fv(glGetUniformLocation(program, "uDirLightColor"), 1, glm::value_ptr(lights.dirColor));
-    glUniform1i(glGetUniformLocation(program, "uDirLightEnabled"), lights.dirEnabled ? 1 : 0);
-    glUniform3fv(glGetUniformLocation(program, "uPointLightPosition"), 1, glm::value_ptr(lights.pointPosition));
-    glUniform3fv(glGetUniformLocation(program, "uPointLightColor"), 1, glm::value_ptr(lights.pointColor));
-    glUniform1i(glGetUniformLocation(program, "uPointLightEnabled"), lights.pointEnabled ? 1 : 0);
-    glUniform1f(glGetUniformLocation(program, "uAttConstant"), lights.attenuationConstant);
-    glUniform1f(glGetUniformLocation(program, "uAttLinear"), lights.attenuationLinear);
-    glUniform1f(glGetUniformLocation(program, "uAttQuadratic"), lights.attenuationQuadratic);
+    uploadLights(program, lights);
 
     const GLint modelLocation = glGetUniformLocation(program, "model");
     const GLint tintLocation = glGetUniformLocation(program, "uTint");

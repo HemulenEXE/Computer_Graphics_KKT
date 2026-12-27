@@ -4,7 +4,7 @@
 
 #include <glm/glm.hpp>
 
-#include "StubMesh.h"
+#include "Mesh.h"
 
 // Один экземпляр объекта на сцене.
 // Геометрия (Mesh) общая для всех экземпляров и загружена в GPU один раз,

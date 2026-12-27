@@ -6,8 +6,6 @@
 
 namespace
 {
-    constexpr float lightOrbitRadius = 6.5f;
-    constexpr float lightHeight = 4.2f;
     constexpr float lightOrbitSpeed = 0.5f; // рад/с
 }
 
@@ -132,17 +130,23 @@ void DemoScene::update(float deltaTime)
 {
     if (m_lightOrbitEnabled)
         m_lightAngle += lightOrbitSpeed * deltaTime;
-
-    updateLightPosition();
 }
 
-void DemoScene::updateLightPosition()
+LightSettings DemoScene::getRenderLights() const
 {
-    m_lights.pointPosition = glm::vec3(
-        std::cos(m_lightAngle) * lightOrbitRadius,
-        lightHeight,
-        std::sin(m_lightAngle) * lightOrbitRadius
-    );
+    LightSettings lights = m_lights;
+    const glm::vec3& start = m_lights.point.position;
+    const float c = std::cos(m_lightAngle);
+    const float s = std::sin(m_lightAngle);
+    lights.point.position = glm::vec3(c * start.x - s * start.z, start.y, s * start.x + c * start.z);
+    return lights;
+}
+
+void DemoScene::resetLights()
+{
+    m_lights = LightSettings{};
+    m_lightAngle = 0.0f;
+    m_lightOrbitEnabled = true;
 }
 
 void DemoScene::setModelOverride(int forcedModel)

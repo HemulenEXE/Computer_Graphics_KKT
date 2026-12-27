@@ -60,7 +60,7 @@ namespace
             window.draw(text);
             };
 
-        drawLine(8.0f, "Lab 14 — часть 3: модели освещения");
+        drawLine(8.0f, "Lab 14 — освещение");
 
         const std::string mode = scene.getModelOverride() < 0
             ? "базовые настройки объектов"
@@ -83,9 +83,11 @@ namespace
         line.clear();
 
         line << "Свет: солнце [O] "
-            << (lights.dirEnabled ? "вкл" : "выкл")
+            << (lights.directional.enabled ? "вкл" : "выкл")
             << " | лампа [P] "
-            << (lights.pointEnabled ? "вкл" : "выкл")
+            << (lights.point.enabled ? "вкл" : "выкл")
+            << " | прожектор [L] "
+            << (lights.spot.enabled ? "вкл" : "выкл")
             << " | орбита лампы [F] "
             << (scene.isLightOrbitEnabled() ? "вкл" : "выкл");
 
@@ -135,6 +137,8 @@ int main()
 
     // Часть 3: шейдер с моделями освещения
     const GLuint program = initShadingProgram();
+    if (!program)
+        return -1;
 
     Camera camera(glm::vec3(0.0f, 7.5f, 15.0f), -90.0f, -22.0f);
     DemoScene scene;
@@ -154,7 +158,7 @@ int main()
     std::cout << "Lab 14 - part 3: lighting models (Phong / Toon / Minnaert / Oren-Nayar)\n"
               << "  0 - per-column models, 1/2/3/4 - force Phong/Toon/Minnaert/Oren-Nayar\n"
               << "  -/= - shininess, [/] - toon levels, ,/. - Minnaert k, ;/' - Oren sigma\n"
-              << "  O - sun on/off, P - point light on/off, F - light orbit on/off, R - reset\n"
+              << "  O - sun, P - point light, L - spotlight, F - point light orbit, R - reset\n"
               << "  Camera: WASD + Space/Shift, right mouse drag or arrows. Escape - quit\n";
 
     sf::Clock clock;
@@ -180,9 +184,10 @@ int main()
                 case sf::Keyboard::Key::Num3: scene.setModelOverride(ShadingMinnaert); break;
                 case sf::Keyboard::Key::Num4: scene.setModelOverride(ShadingOrenNayar); break;
 
-                // Источники света (заглушка каркаса участника 2)
-                case sf::Keyboard::Key::O: lights.dirEnabled = !lights.dirEnabled; break;
-                case sf::Keyboard::Key::P: lights.pointEnabled = !lights.pointEnabled; break;
+                // Источники света
+                case sf::Keyboard::Key::O: lights.directional.enabled = !lights.directional.enabled; break;
+                case sf::Keyboard::Key::P: lights.point.enabled = !lights.point.enabled; break;
+                case sf::Keyboard::Key::L: lights.spot.enabled = !lights.spot.enabled; break;
                 case sf::Keyboard::Key::F: scene.setLightOrbitEnabled(!scene.isLightOrbitEnabled()); break;
 
                 // Параметры моделей освещения -> uniform-переменные
@@ -206,9 +211,7 @@ int main()
                 case sf::Keyboard::Key::R:
                     shading = ShadingSettings{};
                     scene.setModelOverride(-1);
-                    scene.setLightOrbitEnabled(true);
-                    lights.dirEnabled = true;
-                    lights.pointEnabled = true;
+                    scene.resetLights();
                     break;
                 default: break;
                 }
@@ -241,7 +244,7 @@ int main()
 
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         drawScene(program, scene.getObjects(), view, projection,
-                  camera.getPosition(), scene.getLights(), shading);
+                  camera.getPosition(), scene.getRenderLights(), shading);
 
         drawHud(window, fontLoaded ? &font : nullptr, scene, shading);
         window.display();

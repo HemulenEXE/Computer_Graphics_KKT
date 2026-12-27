@@ -1,14 +1,34 @@
 #include <iostream>
+#include <stdexcept>
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 
 #include <GL/glew.h>
 #include <SFML/Graphics.hpp>
 #include <SFML/OpenGL.hpp>
 #include <SFML/Window.hpp>
+#include <Windows.h>
 
 #include "Camera.h"
 #include "SolarSystem.h"
-#include "StubMesh.h"
+#include "Mesh.h"
 #include "Render.h"
+
+namespace
+{
+    std::filesystem::path getAssetDirectory()
+    {
+        std::wstring executable(32768, L'\0');
+        const DWORD length = GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size()));
+        if (length == 0 || length >= executable.size())
+            throw std::runtime_error("Could not find executable directory");
+
+        executable.resize(length);
+        return std::filesystem::path(executable).parent_path() / "assets";
+    }
+}
 
 int main()
 {
@@ -40,14 +60,28 @@ int main()
     glClearColor(0.05f, 0.05f, 0.10f, 1.0f);
 
     
+    Mesh saucerMesh;
+    GLuint sunTexture = 0;
+    try
+    {
+        const auto assets = getAssetDirectory();
+        saucerMesh = loadMesh(assets / "saucer.obj", assets / "saucer_planets.png");
+        sunTexture = loadTexture(assets / "saucer_sun.png");
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << error.what() << '\n';
+        destroyMesh(saucerMesh);
+        return -1;
+    }
+
     const GLuint sunProgram = initRenderShader();
     const GLuint planetProgram = initInstancedRenderShader();
-    Mesh stubMesh = createStubCubeMesh();// тестовый меш-заглушка (участники 1 заменит)
 
     // Часть 3: камера и логика орбит
     Camera camera;
     SolarSystem solarSystem;
-    solarSystem.init(&stubMesh);
+    solarSystem.init(&saucerMesh);
 
     std::cout << "Controls:\n"
               << "  W/S - move along view direction (front)\n"
@@ -112,8 +146,8 @@ int main()
         // Солнце — отдельная отрисовка
         drawObject(
             sunProgram,
-            stubMesh,
-            stubMesh.texture, //Здесь должна быть отдельно загруженная текстура солнца (Участник 1)
+            saucerMesh,
+            sunTexture,
             objects[0].model,
             view,
             projection
@@ -122,7 +156,7 @@ int main()
         // Пять планет — один instanced draw call
         drawInstancedObjects(
             planetProgram,
-            stubMesh,
+            saucerMesh,
             objects,
             1,
             view,
@@ -131,7 +165,8 @@ int main()
         window.display();
     }
 
-    destroyMesh(stubMesh);
+    glDeleteTextures(1, &sunTexture);
+    destroyMesh(saucerMesh);
     destroyRenderShader(sunProgram);
     destroyRenderShader(planetProgram);
 

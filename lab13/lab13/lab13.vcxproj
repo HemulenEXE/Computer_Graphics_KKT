@@ -135,19 +135,27 @@
   <ItemGroup>
     <ClCompile Include="Camera.cpp" />
     <ClCompile Include="Main.cpp" />
+    <ClCompile Include="Mesh.cpp" />
+    <ClCompile Include="ObjLoader.cpp" />
     <ClCompile Include="Render.cpp" />
     <ClCompile Include="SolarSystem.cpp" />
-    <ClCompile Include="StubMesh.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Camera.h" />
+    <ClInclude Include="Mesh.h" />
+    <ClInclude Include="ObjLoader.h" />
     <ClInclude Include="Render.h" />
     <ClInclude Include="SolarSystem.h" />
-    <ClInclude Include="StubMesh.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />
+    <SceneAsset Include="assets\saucer.obj" />
+    <SceneAsset Include="assets\saucer_planets.png" />
+    <SceneAsset Include="assets\saucer_sun.png" />
   </ItemGroup>
+  <Target Name="CopySceneAssets" AfterTargets="Build">
+    <Copy SourceFiles="@(SceneAsset)" DestinationFolder="$(OutDir)assets" SkipUnchangedFiles="true" />
+  </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
     <Import Project="..\packages\glm.1.0.3\build\native\glm.targets" Condition="Exists('..\packages\glm.1.0.3\build\native\glm.targets')" />

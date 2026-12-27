@@ -40,11 +40,11 @@ public:
 
     LightSettings& getLights() { return m_lights; }
     const LightSettings& getLights() const { return m_lights; }
+    LightSettings getRenderLights() const;
+    void resetLights();
     const std::vector<SceneObject>& getObjects() const { return m_objects; }
 
 private:
-    void updateLightPosition();
-
     std::vector<Mesh> m_meshes; 
     std::vector<SceneObject> m_objects; // [0] пол, [1..9] сетка, [10] маркер лампы
     std::vector<int> m_baseModels;  // модели по столбцам

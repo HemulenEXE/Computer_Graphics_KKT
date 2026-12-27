@@ -35,22 +35,41 @@ struct SceneObject
     int shadingModel = ShadingPhong;
 };
 
-// ЗАГЛУШКА каркаса света (участник 2 заменит своим: + прожектор, ImGui и т.п.).
-// Здесь минимум, необходимый чтобы показать работу моделей освещения.
+struct DirLight
+{
+    glm::vec3 direction{ -0.35f, -1.0f, -0.45f }; // куда направлены лучи
+    glm::vec3 color{ 0.50f, 0.55f, 0.65f };
+    float intensity = 1.0f;
+    bool enabled = true;
+};
+
+struct PointLight
+{
+    glm::vec3 position{ 1.7f, 2.1f, 0.0f };
+    glm::vec3 color{ 1.0f, 0.83f, 0.61f };
+    float intensity = 1.15f;
+    glm::vec3 attenuation{ 1.0f, 0.09f, 0.032f }; // kc, kl, kq
+    bool enabled = true;
+};
+
+struct SpotLight
+{
+    glm::vec3 position{ 0.0f, 2.2f, -0.5f };
+    glm::vec3 direction{ -0.2f, -1.0f, 0.65f };
+    glm::vec3 color{ 0.78f, 0.87f, 1.0f };
+    float intensity = 1.6f;
+    glm::vec3 attenuation{ 1.0f, 0.09f, 0.032f }; // kc, kl, kq
+    // Полууглы в градусах. Между ними яркость плавно падает до нуля.
+    float innerAngle = 12.5f;
+    float outerAngle = 22.0f;
+    bool enabled = true;
+};
+
 struct LightSettings
 {
-    // Направленный источник («солнце/окно»)
-    glm::vec3 dirDirection{ -0.35f, -1.0f, -0.45f }; // куда светит
-    glm::vec3 dirColor{ 0.50f, 0.55f, 0.65f };
-    bool dirEnabled = true;
-
-    // Точечный источник («лампочка») с затуханием 1/(kc + kl*d + kq*d^2)
-    glm::vec3 pointPosition{ 6.5f, 4.2f, 0.0f };
-    glm::vec3 pointColor{ 1.15f, 0.95f, 0.70f };
-    bool pointEnabled = true;
-    float attenuationConstant = 1.0f;
-    float attenuationLinear = 0.09f;
-    float attenuationQuadratic = 0.032f;
+    DirLight directional;
+    PointLight point;
+    SpotLight spot;
 };
 
 // Настраиваемые параметры моделей освещения (уходят в uniform-переменные)
